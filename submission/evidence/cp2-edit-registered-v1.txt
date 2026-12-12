@@ -1,0 +1,5 @@
+$ (sau khi sửa temperature 0.2 -> 0.25 trong release/bundles/v1.yaml)
+registry v1 digest : sha256:417e8368e80dc27a
+file v1.yaml digest: sha256:b9d040fae771cd5d
+=> digest khác nhau: CLI (eval --label production / release / ci) dừng với thông báo:
+File release/bundles/v1.yaml đã bị sửa sau khi đăng ký: digest sha256:b9d040fae771cd5d khác sha256:417e8368e80dc27a trong registry. Version là bất biến — hoàn tác thay đổi và tạo bundle mới.
