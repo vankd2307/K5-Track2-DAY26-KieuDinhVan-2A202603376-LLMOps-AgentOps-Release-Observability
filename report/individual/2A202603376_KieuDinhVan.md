@@ -102,7 +102,7 @@ Writer tóm tắt đúng nội dung researcher (truyền qua `output_key="resear
   - Lint bundle trong CI: `max_tokens` phải ≥ độ dài output lớn nhất đo được trên bộ eval (+ biên).
   - Mọi thay đổi `params` phải qua PR có check `eval-gate` xanh và người review khác tác giả; không merge khi đỏ.
   - Override cần 2 người duyệt và tự động kích hoạt canary nhỏ (B1) thay vì 100% traffic.
-- **PR check `eval-gate` đỏ:** _(link PR hotfix — ảnh `cp5-pr-red.png`)_
+- **PR check `eval-gate` đỏ:** https://github.com/vankd2307/K5-Track2-DAY26-KieuDinhVan-2A202603376-LLMOps-AgentOps-Release-Observability/pull/2 — check `gate` FAIL (`json_valid_rate` 0.00, `score_drop` 0.98), không merge (ảnh `cp5-pr-red.png`)
 
 ## 7. Bonus
 
