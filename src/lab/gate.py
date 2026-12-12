@@ -59,5 +59,45 @@ def decide(baseline: dict, candidate: dict, policy: dict) -> dict:
     Lưu ý: "score_drop" so với baseline chứ không so với một ngưỡng tuyệt đối, để bắt được trường hợp
     "tụt vài điểm nhưng vẫn trên ngưỡng" (slide §3, eval gate trong thực tế).
     """
-    # TODO CP3: hoàn thành hàm này. Dùng hàm check() ở trên để tạo từng check.
-    raise NotImplementedError("TODO CP3: decide")
+    result = {"decision": None, "policy_version": policy["policy_version"], "checks": [], "reasons": []}
+    reasons = result["reasons"]
+
+    # 1. Bằng chứng: kiểm cho cả baseline và candidate.
+    for role, m in (("baseline", baseline), ("candidate", candidate)):
+        m = m or {}
+        missing = [k for k in REQUIRED_METRICS if m.get(k) is None]
+        if missing:
+            reasons.append(f"{role}: thiếu metric {missing}")
+        if m.get("n") is not None and m["n"] < policy["min_samples"]:
+            reasons.append(f"{role}: n={m['n']} < min_samples={policy['min_samples']}")
+        if m.get("judge_coverage") is not None and m["judge_coverage"] < policy["min_judge_coverage"] - EPS:
+            reasons.append(f"{role}: judge_coverage={m['judge_coverage']:.3f} < "
+                           f"min_judge_coverage={policy['min_judge_coverage']}")
+    base = baseline or {}
+    for k in ("p95_latency_ms", "cost_per_item_usd"):
+        if base.get(k) is not None and not base[k] > 0:
+            reasons.append(f"baseline: {k}={base[k]} phải > 0 để tính tỉ lệ")
+    if reasons:
+        result["decision"] = "INCONCLUSIVE"
+        return result
+
+    # 2. Đủ bằng chứng: tính đủ 5 check (không dừng sớm).
+    absolute, relative = policy["absolute"], policy["relative"]
+    cand = candidate
+    checks = [
+        check("json_valid_rate", cand["json_valid_rate"], ">=", absolute["json_valid_rate_min"]),
+        check("tool_error_rate", cand["tool_error_rate"], "<=", absolute["tool_error_rate_max"]),
+        check("score_drop", base["score"] - cand["score"], "<=", relative["score_drop_max"]),
+        check("p95_latency_ratio", cand["p95_latency_ms"] / base["p95_latency_ms"], "<=",
+              relative["p95_latency_ratio_max"]),
+        check("cost_ratio", cand["cost_per_item_usd"] / base["cost_per_item_usd"], "<=",
+              relative["cost_ratio_max"]),
+    ]
+    result["checks"] = checks
+
+    # 3. Có check hỏng -> FAIL, mỗi check hỏng một dòng lý do.
+    for c in checks:
+        if not c["ok"]:
+            reasons.append(f"{c['name']} = {c['value']:.4f} không thỏa {c['op']} {c['threshold']}")
+    result["decision"] = "FAIL" if reasons else "PASS"
+    return result
