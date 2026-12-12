@@ -10,6 +10,11 @@
 - Link repository: https://github.com/vankd2307/K5-Track2-DAY26-KieuDinhVan-2A202603376-LLMOps-AgentOps-Release-Observability
 - Dataset version (in ra khi chạy `eval`): `ds-cb77f42159` (bộ chính, 20 ticket); `ds-fef2759caf` (bộ cao điểm, B2)
 - Hệ điều hành / Python: Windows 11, Python 3.12.6; google-adk 2.16.1, langfuse 4.18.0
+- **CP0 — vì sao chọn ticket và lỗi theo MSSV, vì sao mock LLM cố định:**
+  - Mỗi học viên có một bộ 20 ticket riêng (`ds-cb77f42159`) và một lỗi CP5 riêng (của em là `max_tokens` 256 → 40). Vì vậy không thể chép `v2.yaml`, trace hay báo cáo của người khác.
+  - Mock LLM dùng hạt giống cố định theo ticket id. Cùng MSSV + cùng bundle → cùng metric, nên coach chạy lại được mọi report.
+  - Em đã tự chạy lại offline cả 14 report có metric trong `submission/reports/` và nhận lại metric y hệt, 0 sai khác.
+  - Khi so hai bundle trên cùng bộ ticket, khác biệt metric đến từ bundle chứ không từ may rủi.
 
 ## 2. CP1 — Trace agent ADK
 
@@ -24,7 +29,12 @@ Log chạy: [cp1-run.txt](../../submission/evidence/cp1-run.txt). Script in `Sco
 
 Writer tóm tắt đúng nội dung researcher (truyền qua `output_key="research"` → placeholder `{research}` trong instruction của writer).
 
-- **Vì sao Example 2 phải dùng `run_async()`:** `propagate_attributes(...)` gắn trace name/tags/metadata vào **OpenTelemetry context hiện tại** (contextvars) và chỉ các span được tạo bên trong khối `with` đó, trong cùng context, mới nhận được. `runner.run()` là wrapper đồng bộ: nó chạy agent ở một thread/event loop riêng, nên context của khối `with` không được mang sang và các span của ADK ra đời ở context khác → mất attributes. `run_async()` chạy ngay trong coroutine đang giữ context đó, nên span `invocation`/`agent_run`/`call_llm` kế thừa đúng tên `hello-agent-request`, tag và metadata. Example 1 dùng `run()` nên trace của nó mang tên mặc định `invocation [hello_app]`, không có tag.
+- **Vì sao Example 2 phải dùng `run_async()`:**
+  - `propagate_attributes(...)` gắn trace name/tags/metadata vào **OpenTelemetry context hiện tại**, lưu trong `contextvars`. Chỉ các span được tạo trong khối `with` đó, cùng context đó, mới nhận được.
+  - `runner.run()` là wrapper đồng bộ: nó tạo **thread mới** chạy `asyncio.run(self.run_async(...))` trên một event loop riêng, rồi chuyển event về qua `queue`. Một thread mới bắt đầu với contextvars **rỗng**. Nếu context không được chuyển sang thì span `invocation`/`agent_run`/`call_llm` của ADK sinh ra trong context trống → trace mất tên, tag, metadata, thậm chí tách thành trace rời. Đây là hành vi Langfuse cookbook cảnh báo.
+  - `run_async()` chạy ngay trong coroutine đang giữ context của khối `with`, không qua thread, nên các span kế thừa đúng tên `hello-agent-request`, tag `google-adk`/`cookbook` và metadata `example = named-trace` (trace `97870addbe1ef4e15da5e4ffe00b2e3c`).
+  - Ghi chú khi đọc source: ở bản em cài (`google-adk` 2.16.1), `Runner.run()` đã tự vá lỗi này bằng `create_thread(contextvars.copy_context().run, ...)`. Comment trong `google/adk/runners.py` ghi: *"A new thread starts with empty contextvars. Run it in a copy of the caller's so the invocation joins the caller's OpenTelemetry trace"*. Nhưng việc giữ context lúc đó phụ thuộc vào chi tiết cài đặt của từng phiên bản ADK; ADK cũng ghi rõ `run()` *"only for local testing… Consider using `run_async` for production"*. Dùng `run_async()` thì attributes đi vào span một cách chắc chắn, không phụ thuộc phiên bản.
+  - Example 1 không bọc `propagate_attributes` nên trace `dc61f12174412dc0864c4b391344b3cc` chỉ có tên mặc định của span gốc `invocation [hello_app]`, không có tag.
 
 ## 3. CP2 — Release unit và baseline
 
